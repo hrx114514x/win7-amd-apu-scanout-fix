@@ -31,13 +31,22 @@ python -m pip install -r requirements.txt
   -OutputDriver C:\output\amdkmdag-patched.sys
 ```
 
-生成器会拒绝错误哈希和错误 PE 布局，并输出结果 SHA-256。它会移除原始 Authenticode 签名，因此输出必须重新签名。
+生成器会拒绝错误哈希和错误 PE 布局，并输出结果 SHA-256。修改会使原始 AMD Authenticode 签名失效，因此输出文件是未签名状态，必须选择下述一种有效加载方式。
 
-## 4. 测试签名
+## 4. 驱动签名和加载方式
 
-使用你自己的代码签名/测试证书。不要分享证书私钥，也不要从随机压缩包导入不受信任的根证书。
+补丁生成器不检查、限制或修改 Windows 的测试模式。它只是移除了已经失效的 AMD 原签名并输出未签名文件；选择哪种合法加载方式由使用者决定。
 
-Windows 7 必须信任该测试证书，并启用测试签名模式。补丁后的驱动签名状态不能继承 AMD 原签名。
+Windows 7 x64 默认要求内核驱动具有可验证的签名，可选方式包括：
+
+1. **测试证书 + 测试模式**：最容易自行完成，也适合持续测试。使用自己的测试证书签名，让实验 Win7 信任该证书，再启用 `TESTSIGNING`。副作用是桌面出现 Test Mode 水印。这是本项目的默认推荐路线，但不是补丁的强制条件。
+2. **受 Windows 7 Code Integrity 信任的正式发布签名**：具备符合 Windows 7 要求的合法代码签名证书和签名链时，可以在正常模式加载，不需要 Test Mode。本项目不持有也不分发这种证书或私钥。
+3. **启动时按 F8 选择“禁用驱动程序签名强制”**：只对本次启动有效，重启后失效，适合临时验证，不适合长期使用；PnP 安装阶段仍可能需要管理员确认。
+4. **连接内核调试器**：开发调试环境可用，不是普通用户安装方案。
+
+不要分享证书私钥，也不要从随机压缩包导入不受信任的根证书。本项目不要求第三方 DSE 绕过工具，也不会修改 EFI、引导加载器或系统 Code Integrity 文件。
+
+微软官方依据：[Test Signing](https://learn.microsoft.com/windows-hardware/drivers/install/test-signing) 与 [Driver Signing Policy](https://learn.microsoft.com/windows-hardware/drivers/install/kernel-mode-code-signing-policy--windows-vista-and-later-)。
 
 ## 5. 离线部署
 

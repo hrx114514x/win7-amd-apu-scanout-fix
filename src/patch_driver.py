@@ -3,7 +3,7 @@
 
 The proprietary AMD driver is deliberately not distributed.  This program
 accepts the exact unmodified supported driver and emits an unsigned derivative
-that the user must test-sign with their own certificate.
+that the user must load through a valid Windows 7 kernel-signing route.
 """
 
 from __future__ import annotations
@@ -180,7 +180,7 @@ def main() -> int:
     print(f"sha256={sha256(result)}")
     print(f"section_rva={new_rva:#x} section_va={new_va:#x}")
     print(f"preserve_firmware_edp={not args.no_preserve_firmware_edp}")
-    print("signature=unsigned (sign with your own test certificate)")
+    print("signature=unsigned (choose a valid Windows 7 kernel-signing route)")
     return 0
 
 

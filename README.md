@@ -4,7 +4,7 @@
 
 让部分 **Renoir / Lucienne 同类 AMD APU** 在 Windows 7 下尝试获得可见的硬件加速桌面与 Aero，而不是只装上驱动后白屏。
 
-本项目公开的是补丁生成器和钩子源码，**不包含 AMD 驱动、修改后的 `amdkmdag.sys`、证书、私钥或 Windows 文件**。使用者必须自行取得合法的原始驱动，并用自己的测试证书签名生成物。
+本项目公开的是补丁生成器和钩子源码，**不包含 AMD 驱动、修改后的 `amdkmdag.sys`、证书、私钥或 Windows 文件**。使用者必须自行取得合法的原始驱动，并为生成物选择一种有效的 Windows 7 内核驱动签名/加载方式。
 
 ## 普通用户怎么用
 
@@ -71,7 +71,7 @@ python -m pip install -r requirements.txt
   -OutputDriver C:\path\to\output\amdkmdag-patched.sys
 ```
 
-输出文件是**未签名**驱动。请先核对原始哈希，再使用自己的测试证书签名，并仅在可恢复的 Windows 7 克隆、VHD 或备用系统中离线替换测试。
+输出文件是**未签名**驱动。补丁本身不检查或限制 Test Mode：你可以使用自己的测试证书和测试模式、符合 Windows 7 Code Integrity 要求的正式发布签名，或仅为单次临时验证在启动时按 F8 禁用签名强制。请仅在可恢复的 Windows 7 克隆、VHD 或备用系统中离线替换测试。
 
 自定义分配范围和 segment：
 
@@ -104,7 +104,7 @@ python -m pip install -r requirements-gui.txt
 - 只在备份或克隆系统上试验；
 - 保留基本 VGA/安全模式或另一套系统作为恢复路径；
 - 不要在驱动已加载时直接覆盖；
-- 需要测试签名；
+- Windows 7 x64 必须采用一种有效的内核驱动加载方式；测试签名只是最容易复现的默认方案，不是补丁限制；
 - 笔记本先准备 USB 鼠标，因为 I2C 触控板与本补丁无关。
 
 ## 原理与证据

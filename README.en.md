@@ -4,7 +4,7 @@
 
 An experimental patch generator that lets some **Renoir / Lucienne-class AMD APUs** try a visible hardware-accelerated Windows 7 desktop and Aero instead of ending at a white screen after the display driver loads.
 
-This repository contains original patcher and hook source code. It does **not** contain an AMD driver, a pre-patched `amdkmdag.sys`, a signing certificate, a private key, or any Windows component. You must legally obtain the supported original driver and sign the generated file with your own test certificate.
+This repository contains original patcher and hook source code. It does **not** contain an AMD driver, a pre-patched `amdkmdag.sys`, a signing certificate, a private key, or any Windows component. You must legally obtain the supported original driver and choose a valid Windows 7 kernel-driver signing/loading route for the generated file.
 
 ## Easiest way to use it
 
@@ -15,7 +15,7 @@ No Git, Python, WSL, or command line is required:
 3. Select the unmodified `amdkmdag.sys` from the Radeon iCafe 21.11.1 Windows 7 x64 APU package.
 4. Click the build button. The tool creates `amdkmdag-patched-unsigned.sys` without modifying the original file.
 
-The builder strictly verifies the source hash and safely stops on any unknown binary. Its output is an **unsigned kernel driver**. You must test-sign it, install the certificate in the experimental Windows 7 system, enable test mode, and replace the driver offline. Use only a clone, VHD, or spare installation with a working recovery path.
+The builder strictly verifies the source hash and safely stops on any unknown binary. Its output is an **unsigned kernel driver**. The patch does not check or require Test Mode. On Windows 7 x64 you may use your own test certificate with `TESTSIGNING`, a legitimate release signature whose chain is trusted by Windows 7 Code Integrity, or F8 “Disable Driver Signature Enforcement” for one temporary boot. Replace the driver offline and use only a clone, VHD, or spare installation with a working recovery path.
 
 ## Verified result
 
@@ -84,7 +84,7 @@ The executable is written to `dist\Win7-AMD-APU-Patch-Builder.exe`. The release 
 - Test only on a backed-up clone, VHD, or spare installation.
 - Keep Basic VGA, Safe Mode, or another OS available as a recovery path.
 - Never overwrite a display driver while it is loaded.
-- Test-sign the generated driver with your own certificate.
+- Choose a valid Windows 7 x64 kernel-driver loading route. Test-signing is the easiest reproducible option, not a restriction imposed by the patch.
 - Prepare a USB mouse on laptops; I2C touchpad support is unrelated to this display patch.
 
 The detailed installation guide is currently available in Chinese: [installation and recovery](docs/installation.zh-CN.md).
