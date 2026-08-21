@@ -1,8 +1,21 @@
 # Win7 AMD APU Local-Segment Scanout Fix
 
+[English](README.en.md)
+
 让部分 **Renoir / Lucienne 同类 AMD APU** 在 Windows 7 下尝试获得可见的硬件加速桌面与 Aero，而不是只装上驱动后白屏。
 
 本项目公开的是补丁生成器和钩子源码，**不包含 AMD 驱动、修改后的 `amdkmdag.sys`、证书、私钥或 Windows 文件**。使用者必须自行取得合法的原始驱动，并用自己的测试证书签名生成物。
+
+## 普通用户怎么用
+
+不需要 Git、Python、WSL，也不用输入命令：
+
+1. 下载并解压 [Win7-AMD-APU-Fix-Easy-v0.2.0.zip](https://github.com/hrx114514x/win7-amd-apu-scanout-fix/releases/download/v0.2.0/Win7-AMD-APU-Fix-Easy-v0.2.0.zip)；
+2. 双击 `Win7-AMD-APU-Patch-Builder.exe`；
+3. 选择 Radeon iCafe 21.11.1 Win7 x64 APU 包内的原版 `amdkmdag.sys`；
+4. 点击“生成补丁驱动”。
+
+程序会严格核对原文件，版本不匹配就安全停止，也不会覆盖原文件。生成物仍是**未签名内核驱动**；签名、离线替换和恢复准备见压缩包内的《普通用户使用说明》，完整细节见 [安装与恢复](docs/installation.zh-CN.md)。
 
 ## 已实现的结果
 
@@ -44,7 +57,7 @@
 
 项目不提供该文件或下载镜像。哈希不一致时请停止；不要对未知版本使用 `--force` 一类绕过方式，本项目也故意没有提供这种开关。
 
-## 快速生成
+## 开发者从源码生成
 
 要求：Windows 11/10、PowerShell、Python 3、`pefile`，以及装有 GNU binutils 的 WSL（默认 `Ubuntu-24.04`）。
 
@@ -74,6 +87,15 @@ python -m pip install -r requirements.txt
 ```
 
 默认还会保留固件已经点亮的 eDP 状态，避免旧 DC 代码在启动时清理新平台内屏。仅在你有证据表明机器不需要它时才使用 `-NoPreserveFirmwareEdp`。
+
+从源码编译便携图形界面：
+
+```powershell
+python -m pip install -r requirements-gui.txt
+.\scripts\build_gui.ps1
+```
+
+输出为 `dist\Win7-AMD-APU-Patch-Builder.exe`。Release 里的便携版就是用这份开源入口和脚本构建的。
 
 ## 安装与恢复
 
