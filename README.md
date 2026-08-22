@@ -10,7 +10,7 @@
 2. 双击运行，按 AMD 安装程序完成安装；
 3. 重启 Windows。
 
-就是普通驱动安装。**不需要测试模式，不需要手工替换文件，也不会修改 BCD。**
+安装过程与普通 AMD 显卡驱动相同。
 
 ## 已验证
 
@@ -19,9 +19,8 @@
 - `PCI\VEN_1002&DEV_164C&REV_C2`
 - Windows 7 SP1 x64，1920×1080 内屏
 - 基本桌面、硬件光标、Aero/DWM 透明合成均正常
-- 正常模式持续加载，不显示 Test Mode 水印
 
-内核修复由本项目实现，正常模式签名由 [CanonKong](https://winraid.level1techs.com/u/canon-kong/summary) 协助完成。
+内核修复由本项目实现，发布版驱动签名由 [CanonKong](https://winraid.level1techs.com/u/canon-kong/summary) 协助完成。
 
 ## 支持范围
 
@@ -32,13 +31,11 @@
 
 其他使用同一 `27.20.20911.1001` 驱动构建和相同显存段语义的 APU 也可以尝试。当前只有上面的 5500U 实机完成验证。
 
-如果安装后显示异常，进入安全模式，在设备管理器卸载 AMD 显示驱动即可回到基本显示。
-
 ## 修复原理
 
 旧 Windows 7 KMD 把桌面主表面放到 Lucienne 上无法正确扫描输出的 aperture/GART segment，结果是驱动已启动、光标可动，但主画面全白。本补丁按分配语义把大尺寸主表面优先放到 CPU 可见的本地显存 segment，同时保留原路径作为回退。
 
-实机日志中，Aero 的两个 `0x880000` 主表面能够在本地 segment 1 地址 `0xF400000000` 和 `0xF400880000` 之间稳定翻转。详细实现见 [技术说明](docs/technical.md)。
+实机日志中，Aero 的两个 `0x880000` 主表面能够在本地 segment 1 地址 `0xF400000000` 和 `0xF400880000` 之间稳定翻转。完整定位过程、二进制改动、字段偏移和运行证据见 [中文技术原理](docs/technical.zh-CN.md)；英文版见 [Technical notes](docs/technical.md)。
 
 ## 开发者从源码生成
 
@@ -55,7 +52,7 @@ python -m pip install -r requirements.txt
   -OutputDriver C:\path\to\amdkmdag-patched.sys
 ```
 
-源码生成物未签名；普通用户直接使用 Release 的正常模式安装包。
+源码生成物未签名；普通用户直接使用 Release 安装包。
 
 ## 许可
 

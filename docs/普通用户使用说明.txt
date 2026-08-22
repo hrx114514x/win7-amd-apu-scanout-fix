@@ -5,9 +5,5 @@ Win7 AMD APU 扫描输出修复
 2. 按 AMD 安装程序完成安装。
 3. 重启 Windows。
 
-不需要测试模式，不需要手工替换文件，安装器不会修改 BCD。
-
 已验证：Ryzen 5 5500U / Lucienne DEV_164C / Windows 7 SP1 x64。
 同一驱动路径下的 Renoir DEV_1636 与其他 Lucienne DEV_164C 可以尝试。
-
-显示异常时进入安全模式，在设备管理器卸载 AMD 显示驱动。

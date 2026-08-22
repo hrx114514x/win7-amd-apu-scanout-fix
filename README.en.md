@@ -10,7 +10,7 @@ Enables a visible hardware-accelerated Windows 7 desktop and Aero on some **Reno
 2. Run it and complete the normal AMD setup.
 3. Restart Windows.
 
-This is a normal driver installation. **Test Mode is not required, no manual file replacement is needed, and the installer does not modify BCD.**
+Installation follows the normal AMD display-driver workflow.
 
 ## Verified system
 
@@ -19,9 +19,8 @@ This is a normal driver installation. **Test Mode is not required, no manual fil
 - `PCI\VEN_1002&DEV_164C&REV_C2`
 - Windows 7 SP1 x64, 1920×1080 internal panel
 - Basic desktop, hardware cursor, and Aero/DWM composition all working
-- Loads persistently in normal mode without a Test Mode watermark
 
-The kernel fix was developed in this project. Normal-mode signing was provided with help from [CanonKong](https://winraid.level1techs.com/u/canon-kong/summary).
+The kernel fix was developed in this project. The release-driver signature was provided with help from [CanonKong](https://winraid.level1techs.com/u/canon-kong/summary).
 
 ## Hardware scope
 
@@ -32,13 +31,11 @@ The patch does **not** check the CPU model, system vendor, subsystem ID, or devi
 
 Other APUs using the same `27.20.20911.1001` KMD build and compatible memory-segment semantics may be tried. Only the 5500U system above has been verified so far.
 
-If the display is unusable after installation, boot Safe Mode and uninstall the AMD display driver in Device Manager to return to Basic Display.
-
 ## What the patch changes
 
 The legacy Windows 7 KMD places primary desktop surfaces in an aperture/GART segment that Lucienne cannot scan out correctly. The driver starts and the cursor may work, but the primary image is white. This patch selects large primary allocations by runtime semantics, prefers a CPU-visible local VRAM segment, and keeps the original path as fallback.
 
-On the verified system, Aero alternates two `0x880000` primary surfaces between local-segment addresses `0xF400000000` and `0xF400880000`. See [technical notes](docs/technical.md) for implementation details.
+On the verified system, Aero alternates two `0x880000` primary surfaces between local-segment addresses `0xF400000000` and `0xF400880000`. See [technical notes](docs/technical.md) for the complete failure analysis, binary changes, field offsets, and runtime evidence. A [Chinese version](docs/technical.zh-CN.md) is also available.
 
 ## Build from source
 
@@ -55,7 +52,7 @@ python -m pip install -r requirements.txt
   -OutputDriver C:\path\to\amdkmdag-patched.sys
 ```
 
-Source-built output is unsigned. End users should use the normal-mode installer from Releases.
+Source-built output is unsigned. End users should use the signed installer from Releases.
 
 ## License
 
