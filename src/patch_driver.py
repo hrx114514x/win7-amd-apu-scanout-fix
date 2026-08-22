@@ -180,7 +180,7 @@ def main() -> int:
     print(f"sha256={sha256(result)}")
     print(f"section_rva={new_rva:#x} section_va={new_va:#x}")
     print(f"preserve_firmware_edp={not args.no_preserve_firmware_edp}")
-    print("signature=unsigned (choose a valid Windows 7 kernel-signing route)")
+    print("signature=unsigned (end users should use the signed release installer)")
     return 0
 
 

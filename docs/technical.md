@@ -41,6 +41,12 @@ The final policy covers 4–32 MiB displayable allocations. In the successful Ae
 
 The user directly confirmed a visible Aero desktop and normal return to the host OS.
 
+## Normal-mode signed build
+
+CanonKong added an embedded Windows 7-compatible signature to the proved Patch AE image. Removing only the Authenticode certificate table from that signed file produces the exact same patched code, byte for byte. The signed build was then installed on the verified 5500U system with `TESTSIGNING` and `NOINTEGRITYCHECKS` absent from its boot entry. Windows 7 loaded it in normal mode, and both the basic desktop and Aero remained visible.
+
+The normal-user Release wraps the original Radeon iCafe setup and places this signed fixed image for the next boot. It does not change BCD or enable Test Mode.
+
 ## Binary profile boundary
 
 The source driver uses fixed callback registration sites and structure layouts. `src/patch_driver.py` therefore accepts only one exact SHA-256 and verifies original instruction bytes before every rewrite. Supporting a new KMD build requires a new reviewed profile; changing the hash check alone is unsafe.

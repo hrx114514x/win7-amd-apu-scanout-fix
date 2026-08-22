@@ -152,15 +152,14 @@ def run_gui() -> int:
             messagebox.showerror(APP_TITLE, str(exc))
             return
 
-        status_var.set("生成成功。下一步请选择一种有效的 Win7 驱动加载方式。")
+        status_var.set("生成成功。普通用户建议直接使用 Release 正常模式安装包。")
         messagebox.showinfo(
             APP_TITLE,
             "补丁驱动已生成：\n\n"
             f"{output.resolve()}\n\n"
             f"SHA-256：\n{digest}\n\n"
-            "注意：这是未签名驱动，不能直接安装。补丁不限制测试模式；"
-            "请按压缩包里的《普通用户使用说明》选择测试签名、正式签名或"
-            "仅当次启动的 F8 临时方式，并完成离线替换和恢复准备。",
+            "这是供开发者继续研究的未签名生成物。普通用户请直接下载"
+            " GitHub Release 中的正常模式安装包。",
         )
 
     ttk.Button(frame, text="3. 生成补丁驱动", command=generate).pack(
@@ -176,9 +175,7 @@ def run_gui() -> int:
     ).pack(fill="x", pady=(18, 8))
     ttk.Label(
         frame,
-        text=(
-            "本工具不包含 AMD 驱动，也不绕过签名。只在可恢复的 Win7 克隆、VHD 或备用系统测试。"
-        ),
+        text="开发者补丁生成器；普通用户请使用 Release 安装包。",
         font=("Microsoft YaHei UI", 9),
         foreground="#666666",
         wraplength=650,
