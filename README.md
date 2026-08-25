@@ -1,49 +1,63 @@
-# Win7 AMD APU 扫描输出修复
+# Win7 AMD APU Scanout Fix
 
-[English](README.en.md)
+[简体中文](README.zh-CN.md)
 
-让部分 **Renoir / Lucienne AMD APU** 在 Windows 7 下正常显示硬件加速桌面与 Aero，修复旧驱动接管后白屏的问题。
+Enables a visible hardware-accelerated Windows 7 desktop and Aero on some **Renoir / Lucienne AMD APUs**, fixing the white screen that appears when the legacy display driver takes over.
 
-## 普通用户安装
+## Install
 
-1. 从 [Releases](https://github.com/hrx114514x/win7-amd-apu-scanout-fix/releases/latest) 下载 `Win7-AMD-APU-Fix-v1.0.0.exe`；
-2. 双击运行，按 AMD 安装程序完成安装；
-3. 重启 Windows。
+1. Download `Win7-AMD-APU-Fix-v1.0.0.exe` from [Releases](https://github.com/hrx114514x/win7-amd-apu-scanout-fix/releases/latest).
+2. Run it and complete the normal AMD setup.
+3. Restart Windows.
 
-安装过程与普通 AMD 显卡驱动相同。
+Installation follows the normal AMD display-driver workflow.
 
-## 已验证
+## Verified system
 
-- Lenovo 82LM / 小新 Air 14ALC 2021
+- Lenovo 82LM / Xiaoxin Air 14ALC 2021
 - Ryzen 5 5500U / Lucienne
 - `PCI\VEN_1002&DEV_164C&REV_C2`
-- Windows 7 SP1 x64，1920×1080 内屏
-- 基本桌面、硬件光标、Aero/DWM 透明合成均正常
+- Windows 7 SP1 x64, 1920×1080 internal panel
+- Basic desktop, hardware cursor, and Aero/DWM composition all working
 
-内核修复由本项目实现，发布版驱动签名由 [CanonKong](https://winraid.level1techs.com/u/canon-kong/summary) 协助完成。
+The kernel fix was developed in this project. The release-driver signature was provided with help from [CanonKong](https://winraid.level1techs.com/u/canon-kong/summary).
 
-## 支持范围
+## Screenshots
 
-补丁**不检查 CPU 型号、整机厂商、子系统 ID 或设备 ID**。当前驱动包使用 Renoir 路径，包含：
+AMD Radeon Graphics loaded in Device Manager:
 
-- `DEV_1636`：Renoir；
-- `DEV_164C`：Lucienne。
+![AMD Radeon Graphics loaded in Windows 7 Device Manager](docs/images/verified-device-manager-display.png)
 
-其他使用同一 `27.20.20911.1001` 驱动构建和相同显存段语义的 APU 也可以尝试。当前只有上面的 5500U 实机完成验证。
+Device Manager overview on the verified laptop:
 
-## 修复原理
+![Windows 7 Device Manager overview on Ryzen 5 5500U](docs/images/verified-device-manager-platform.png)
 
-旧 Windows 7 KMD 把桌面主表面放到 Lucienne 上无法正确扫描输出的 aperture/GART segment，结果是驱动已启动、光标可动，但主画面全白。本补丁按分配语义把大尺寸主表面优先放到 CPU 可见的本地显存 segment，同时保留原路径作为回退。
+Windows 7 SP1 system page showing the Ryzen 5 5500U:
 
-实机日志中，Aero 的两个 `0x880000` 主表面能够在本地 segment 1 地址 `0xF400000000` 和 `0xF400880000` 之间稳定翻转。完整定位过程、二进制改动、字段偏移和运行证据见 [中文技术原理](docs/technical.zh-CN.md)；英文版见 [Technical notes](docs/technical.md)。
+![Windows 7 SP1 running on AMD Ryzen 5 5500U](docs/images/verified-windows-7-system.png)
 
-## 开发者从源码生成
+## Hardware scope
 
-仓库保留完整补丁器和钩子源码。源码生成器只接受原版 Radeon iCafe 21.11.1 Win7 x64 APU `amdkmdag.sys`：
+The patch does **not** check the CPU model, system vendor, subsystem ID, or device ID. The current driver package uses the Renoir path and includes:
 
-- 版本：`27.20.20911.1001`
-- 大小：`83,217,912` 字节
-- SHA-256：`78D27F147E866E3636DCF36E17CCF3D3CE665B2AEC6EEE358F877CD387EE652C`
+- `DEV_1636`: Renoir;
+- `DEV_164C`: Lucienne.
+
+Other APUs using the same `27.20.20911.1001` KMD build and compatible memory-segment semantics may be tried. Only the 5500U system above has been verified so far.
+
+## What the patch changes
+
+The legacy Windows 7 KMD places primary desktop surfaces in an aperture/GART segment that Lucienne cannot scan out correctly. The driver starts and the cursor may work, but the primary image is white. This patch selects large primary allocations by runtime semantics, prefers a CPU-visible local VRAM segment, and keeps the original path as fallback.
+
+On the verified system, Aero alternates two `0x880000` primary surfaces between local-segment addresses `0xF400000000` and `0xF400880000`. See [technical notes](docs/technical.md) for the complete failure analysis, binary changes, field offsets, and runtime evidence. A [Chinese version](docs/technical.zh-CN.md) is also available.
+
+## Build from source
+
+The repository keeps the complete patcher and hook source. The source builder accepts the original Radeon iCafe 21.11.1 Windows 7 x64 APU `amdkmdag.sys`:
+
+- version `27.20.20911.1001`;
+- size `83,217,912` bytes;
+- SHA-256 `78D27F147E866E3636DCF36E17CCF3D3CE665B2AEC6EEE358F877CD387EE652C`.
 
 ```powershell
 python -m pip install -r requirements.txt
@@ -52,8 +66,8 @@ python -m pip install -r requirements.txt
   -OutputDriver C:\path\to\amdkmdag-patched.sys
 ```
 
-源码生成物未签名；普通用户直接使用 Release 安装包。
+Source-built output is unsigned. End users should use the signed installer from Releases.
 
-## 许可
+## License
 
-本项目自有源码使用 MIT License。AMD 驱动及其他第三方组件的权利归各自权利人所有。
+Original project source is MIT-licensed. AMD driver components and other third-party material remain the property of their respective owners.
