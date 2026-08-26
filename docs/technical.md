@@ -142,7 +142,7 @@ The hook does not read the CPU model, system vendor, subsystem ID, PCI device ID
 
 The logic is therefore not restricted to Ryzen 5 5500U. The current generator does, however, accept only one exact `amdkmdag.sys` build because callback sites and internal field layouts are version-specific. Supporting another KMD build requires a reviewed binary profile; simply removing the SHA-256 guard is not safe.
 
-The current package routes Renoir `DEV_1636` and Lucienne `DEV_164C` through the same KMD path. Completed hardware verification currently covers `DEV_164C`.
+The INF contains Renoir `DEV_1636`, Lucienne `DEV_164C`, and Cezanne `DEV_1638` installation paths. They load the same KMD image, although Cezanne has its own INF settings section and can select different ASIC-specific code at runtime. The semantic allocation hook is therefore applicable as a candidate to all three IDs, but completed hardware verification currently covers only Lucienne `DEV_164C`.
 
 ## 7. Reproducibility and provenance
 

@@ -144,7 +144,7 @@ return status;
 
 因此补丁逻辑并不只绑定 Ryzen 5 5500U。不过当前二进制生成器只接受一个精确的 `amdkmdag.sys` 构建，因为回调注册位置和内部结构偏移是版本相关的。要支持另一个 KMD 版本，需要为那个版本建立并审查新的二进制 profile，不能只删除 SHA-256 检查。
 
-当前驱动包中 Renoir `DEV_1636` 与 Lucienne `DEV_164C` 走同一 KMD 路径；实机完成验证的是 `DEV_164C`。
+INF 包含 Renoir `DEV_1636`、Lucienne `DEV_164C` 和 Cezanne `DEV_1638` 三条安装路径。它们加载同一个 KMD 映像，但 Cezanne 有独立的 INF 设置段，运行时也可能选择不同的 ASIC 专用代码。因此这三个 ID 都可以作为语义 allocation 钩子的候选设备，但目前完成实机验证的仍只有 Lucienne `DEV_164C`。
 
 ## 7. 可复现性与文件对应关系
 

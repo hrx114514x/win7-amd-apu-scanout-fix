@@ -38,12 +38,13 @@ Windows 7 SP1 system page showing the Ryzen 5 5500U:
 
 ## Hardware scope
 
-The patch does **not** check the CPU model, system vendor, subsystem ID, or device ID. The current driver package uses the Renoir path and includes:
+The patch does **not** check the CPU model, system vendor, subsystem ID, or device ID. The bundled INF includes:
 
 - `DEV_1636`: Renoir;
-- `DEV_164C`: Lucienne.
+- `DEV_164C`: Lucienne, including Ryzen 5000 models such as the verified Ryzen 5 5500U;
+- `DEV_1638`: Cezanne, used by a number of Ryzen 5000U/H and Ryzen 5000G APUs.
 
-Other APUs using the same `27.20.20911.1001` KMD build and compatible memory-segment semantics may be tried. Only the 5500U system above has been verified so far.
+All three installation paths use the same `27.20.20911.1001` KMD image, so these devices are candidates for the same runtime allocation fix. This is not a claim that every listed device has been verified: completed hardware verification currently covers only the 5500U system above. INF matching proves that the package can bind to a device, not that its panel/output path will work.
 
 ## What the patch changes
 
