@@ -2,12 +2,13 @@
 param(
     [Parameter(Mandatory = $true)][string] $BaseInstaller,
     [Parameter(Mandatory = $true)][string] $SignedDriver,
-    [string] $Version = '1.0.0'
+    [ValidatePattern('^\d+\.\d+\.\d+$')][string] $Version = '1.0.0',
+    [switch] $UseProvidedSignedDriver
 )
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
-$buildRoot = Join-Path $repo 'build\normal-installer'
+$buildRoot = Join-Path $repo ('build\normal-installer-v' + $Version + '-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
 $stage = Join-Path $buildRoot 'stage'
 $tools = Join-Path $repo 'build\packaging-tools'
 $sdkArchive = Join-Path $tools 'lzma2602.7z'
@@ -24,7 +25,12 @@ $sevenZip = 'C:\Program Files\7-Zip\7z.exe'
 if ((Get-FileHash -LiteralPath $BaseInstaller -Algorithm SHA256).Hash -ne $expectedBase) {
     throw 'Unexpected Radeon iCafe base installer.'
 }
-if ((Get-FileHash -LiteralPath $SignedDriver -Algorithm SHA256).Hash -ne $expectedSigned) {
+if (-not (Test-Path -LiteralPath $SignedDriver -PathType Leaf)) {
+    throw 'Signed driver payload is missing.'
+}
+# Explicit release-owner override: package the supplied signed SYS unchanged.
+# This switch does not verify its signature or change the bundled base installer.
+if (-not $UseProvidedSignedDriver -and (Get-FileHash -LiteralPath $SignedDriver -Algorithm SHA256).Hash -ne $expectedSigned) {
     throw 'Unexpected signed amdkmdag.sys.'
 }
 if (-not (Test-Path -LiteralPath $sevenZip)) {
@@ -32,7 +38,6 @@ if (-not (Test-Path -LiteralPath $sevenZip)) {
 }
 
 New-Item -ItemType Directory -Path $buildRoot,$stage,$tools,$dist -Force | Out-Null
-Get-ChildItem -LiteralPath $stage -Force -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force
 
 if (-not (Test-Path -LiteralPath $sfx)) {
     Invoke-WebRequest -UseBasicParsing 'https://www.7-zip.org/a/lzma2602.7z' -OutFile $sdkArchive
@@ -73,7 +78,7 @@ RunProgram="install.cmd"
 [IO.File]::WriteAllText($config, $sfxConfig, (New-Object Text.UTF8Encoding($false)))
 
 if (Test-Path -LiteralPath $output) {
-    Remove-Item -LiteralPath $output -Force
+    throw 'Output already exists. Preserve it and choose a new release version.'
 }
 $destination = [IO.File]::Open($output, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write)
 try {

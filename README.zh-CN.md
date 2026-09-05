@@ -1,74 +1,48 @@
-# Win7 AMD APU 扫描输出修复
+# Win7 AMD APU 白屏修复
 
 [English](README.md)
 
-让部分 **Renoir / Lucienne AMD APU** 在 Windows 7 下正常显示硬件加速桌面与 Aero，修复旧驱动接管后白屏的问题。
+修复部分 AMD APU 在旧版 Windows 驱动接管后出现的白屏，恢复硬件加速桌面与 Aero。
 
-## 普通用户安装
+## 安装
 
-1. 从 [Releases](https://github.com/hrx114514x/win7-amd-apu-scanout-fix/releases/latest) 下载 `Win7-AMD-APU-Fix-v1.0.0.exe`；
-2. 双击运行，按 AMD 安装程序完成安装；
-3. 重启 Windows。
+**纯 UEFI 不支持。需要 CSM／Legacy 初始化；FlashBootPro 不能替代这一步。**
 
-安装过程与普通 AMD 显卡驱动相同。
+1. 下载 [Win7-AMD-APU-Fix-v1.1.0.exe](https://github.com/hrx114514x/win7-amd-apu-scanout-fix/releases/download/v1.1.0/Win7-AMD-APU-Fix-v1.1.0.exe)。
+2. 双击，按 AMD 安装向导完成安装。
+3. 重启。
 
-## 已验证
+一键入口仅限 **Windows 7 x64**。沿用原 Radeon iCafe APU 底包，换入签名 amdkmdag.sys 30.0.13044.14002，不是整套 AMD 软件升级。不安装采集器，不开启测试模式。[旧版 v1.0.0](https://github.com/hrx114514x/win7-amd-apu-scanout-fix/releases/tag/v1.0.0) 保留。
 
-- Lenovo 82LM / 小新 Air 14ALC 2021
-- Ryzen 5 5500U / Lucienne
-- `PCI\VEN_1002&DEV_164C&REV_C2`
-- Windows 7 SP1 x64，1920×1080 内屏
-- 基本桌面、硬件光标、Aero/DWM 透明合成均正常
+## 已成功机器与剩余问题
 
-内核修复由本项目实现，发布版驱动签名由 [CanonKong](https://winraid.level1techs.com/u/canon-kong/summary) 协助完成。
+| 机器 | 环境 | 当前结果 |
+|---|---|---|
+| 联想小新 Air 14ALC 2021／82LM，Ryzen 5 5500U（DEV_164C） | Win7 SP1 x64，Legacy Support＋UEFI First | Aero、1080p 桌面及低分辨率切换正常；当前 30.x 通用规则仍有登录／锁定白屏 |
+| 零刻 Ryzen 7 5825U（DEV_15E7），Canon 测试 | Win8.1 x64，CSM，手动安装 | Aero、720p、1366×768 正常；测试者确认 1080p、1080p 100Hz 和登录界面正常 |
 
-## 实机截图
+表中是项目实测与测试者反馈，不等于本 EXE 支持两种系统。5500U 登录修复对照版尚待验证，未作为通用版发布。4600G 有失败反馈；5850U／L14 蓝屏仍未解决。相同 CPU 或白屏外观不保证相同根因。
 
-设备管理器中的 AMD Radeon Graphics：
+## 更新后的规则
 
-![Windows 7 设备管理器中的 AMD Radeon Graphics](docs/images/verified-device-manager-display.png)
+旧版按 **4–32 MiB** 范围移动分配，会漏掉低分辨率 DWM 主表面，也可能误改模式切换对象。
 
-实测笔记本的设备管理器概览：
+当前规则在原 CreateAllocation 成功返回后识别七字段组合：
 
-![Ryzen 5 5500U Windows 7 设备管理器概览](docs/images/verified-device-manager-platform.png)
+    Flags=0x18080  PrivateSize=0x2F8  Alignment=0x10000
+    Preferred=3   Read=4   Write=4   Eviction=4
 
-Windows 7 SP1 系统页面与 Ryzen 5 5500U：
+仅对该类主表面设 Preferred=1、Read|=1、Write|=1，并关闭旧尺寸兜底。实际桌面提交由 segment 3 转为 segment 1，不按 CPU 型号或分辨率写特例。
 
-![AMD Ryzen 5 5500U 运行 Windows 7 SP1](docs/images/verified-windows-7-system.png)
+这解决了 5825U 的高分辨率切换。Win7 登录／锁定使用另一类 0x18081／0x1E4 表面，不能直接视为同一条已修复路径。
 
-## 支持范围
+[完整原理与 A/B 证据](docs/technical.zh-CN.md) · [原 27.x Patch AE 文档](docs/technical-27x.zh-CN.md)
 
-补丁**不检查 CPU 型号、整机厂商、子系统 ID 或设备 ID**。随包 INF 包含：
+## 源码与安装范围
 
-- `DEV_1636`：Renoir；
-- `DEV_164C`：Lucienne，包括已经验证的 Ryzen 5 5500U 等 Ryzen 5000 型号；
-- `DEV_1638`：Cezanne，用于一批 Ryzen 5000U/H 与 Ryzen 5000G APU。
+src/ 中原补丁生成器面向 27.20.20911.1001；30.x 规则见技术文档。回调地址和结构布局与 KMD 构建绑定，不能直接跨版本套用二进制补丁。
 
-这三条安装路径使用同一个 `27.20.20911.1001` KMD，因此都是同一运行时 allocation 修复的候选设备。这并不代表列表中的设备都已经验证：当前只有上面的 5500U 实机完成验证。INF 能匹配只说明驱动包可以绑定设备，不保证内屏或外接输出路径一定正常。
+随包底包的 INF 绑定范围不变，包括 DEV_1636／DEV_164C／DEV_1638；其他设备 ID 需要对应 INF。INF 能安装不代表显示、锁屏或引导路径已验证。
 
-## 修复原理
-
-旧 Windows 7 KMD 把桌面主表面放到 Lucienne 上无法正确扫描输出的 aperture/GART segment，结果是驱动已启动、光标可动，但主画面全白。本补丁按分配语义把大尺寸主表面优先放到 CPU 可见的本地显存 segment，同时保留原路径作为回退。
-
-实机日志中，Aero 的两个 `0x880000` 主表面能够在本地 segment 1 地址 `0xF400000000` 和 `0xF400880000` 之间稳定翻转。完整定位过程、二进制改动、字段偏移和运行证据见 [中文技术原理](docs/technical.zh-CN.md)；英文版见 [Technical notes](docs/technical.md)。
-
-## 开发者从源码生成
-
-仓库保留完整补丁器和钩子源码。源码生成器只接受原版 Radeon iCafe 21.11.1 Win7 x64 APU `amdkmdag.sys`：
-
-- 版本：`27.20.20911.1001`
-- 大小：`83,217,912` 字节
-- SHA-256：`78D27F147E866E3636DCF36E17CCF3D3CE665B2AEC6EEE358F877CD387EE652C`
-
-```powershell
-python -m pip install -r requirements.txt
-.\scripts\build.ps1 `
-  -SourceDriver C:\path\to\original\amdkmdag.sys `
-  -OutputDriver C:\path\to\amdkmdag-patched.sys
-```
-
-源码生成物未签名；普通用户直接使用 Release 安装包。
-
-## 许可
-
-本项目自有源码使用 MIT License。AMD 驱动及其他第三方组件的权利归各自权利人所有。
+修复与定位由本项目完成，签名由 [CanonKong](https://winraid.level1techs.com/u/canon-kong/summary) 协助。
+自有源码采用 MIT License，AMD 等第三方组件权利归原权利人。

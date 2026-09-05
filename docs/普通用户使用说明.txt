@@ -1,9 +1,12 @@
 Win7 AMD APU 扫描输出修复
 ==========================
 
-1. 双击 Win7-AMD-APU-Fix-v1.0.0.exe。
+仅限 Windows 7 x64。需要 CSM／Legacy 初始化，纯 UEFI 不支持。
+
+1. 双击 Win7-AMD-APU-Fix-v1.1.0.exe。
 2. 按 AMD 安装程序完成安装。
 3. 重启 Windows。
 
-已验证：Ryzen 5 5500U / Lucienne DEV_164C / Windows 7 SP1 x64。
-同一驱动路径下的 Renoir DEV_1636 与其他 Lucienne DEV_164C 可以尝试。
+5500U／联想82LM：Aero和桌面模式正常，当前30.x仍有登录／锁定白屏。
+5825U／零刻：Canon在Win8.1手动安装下已确认Aero及1080p100Hz正常；本EXE不支持Win8.1。
+完整现状见仓库README，旧版v1.0.0仍可下载。

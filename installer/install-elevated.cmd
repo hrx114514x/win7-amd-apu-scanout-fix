@@ -18,6 +18,14 @@ exit /b 1
 
 :arch_ok
 
+ver | findstr /c:"6.1." >nul
+if errorlevel 1 (
+    echo This one-click installer supports Windows 7 x64 only.
+    echo No driver or boot settings have been changed.
+    pause
+    exit /b 1
+)
+
 set "AMD_ROOT=%SystemDrive%\AMD\Win7-AMD-APU-Fix"
 set "AMD_PACKAGE=%AMD_ROOT%\Radeon-iCafe-21.11.1-Win7-64Bit-APU"
 set "SIGNED_STAGE=%SystemRoot%\Temp\Win7-AMD-APU-Fix\amdkmdag.sys"

@@ -1,177 +1,96 @@
-# 技术原理
+# 技术原理：30.x 元数据规则与跨机结果
 
-[English](technical.md)
+[English](technical.md) · [原 27.x Patch AE 实现](technical-27x.zh-CN.md)
 
-本文说明这个补丁解决的具体故障、定位证据、二进制修改方式以及适用边界。它针对的是 AMD Windows 7 KMD 的主表面显存段选择，不是简单添加设备 ID。
+## 改动位置
 
-## 1. 故障表现与边界
+当前研究基线为 amdkmdag.sys 30.0.13044.14002。原定位与 Patch AD/AE 基于 27.x；30.x 是后续移植，不能共用回调地址。
 
-在实测的 Lucienne `DEV_164C` 上，旧版 Windows 7 驱动接管显示后会出现全白主画面，但硬件光标仍然可以正常显示和移动。现场证据逐步确认驱动已经能够：
+    CreateAllocation → 返回分配元数据 → 调整允许段／首选段
+    → VidMm 放置分配 → SetVidPnSourceAddress(segment, address, handle)
+    → 显示引擎扫描主表面
 
-- 识别并启动 GPU；
-- 初始化内屏和显示时序；
-- 运行 GFX、SDMA 与中断路径；
-- 创建并更新桌面主表面；
-- 使用独立的硬件光标平面。
+补丁调整分配策略，不是添加设备 ID，也不伪造模式协商成功。已测白屏路径的主表面落在 segment 3；改放 segment 1 后，桌面和 Aero 可见。光标是独立平面，因此仍可能在白屏上正常显示。
 
-对白屏时主表面 backing store 的采样也读到了正常变化的像素数据，而不是整块 `0xFF` 或空白缓冲区。因此故障不在“桌面没有渲染”，而在最后一步：显示引擎从错误的显存坐标读取主表面。
+PrimaryAddress 必须结合 PrimarySegment 和 segment 描述解释，不能把 0xFF… 显示地址直接当作 CPU 物理地址读取。
 
-硬件光标属于独立平面，所以“白色主画面上仍有正常光标”并不矛盾。它恰好说明显示管线已经部分工作，而 primary plane 扫描输出失败。
+## 七字段匹配替代尺寸兜底
 
-## 2. 根因：segment 3 可以渲染，但不能正确扫描输出
+原 4–32 MiB 规则在第一台 5500U 上有效，但存在两个问题：
 
-Windows 7 的 VidMm 根据 KMD 在 `DxgkDdiCreateAllocation` 返回的 preferred/supported segment 信息放置分配。之后，`DxgkDdiSetVidPnSourceAddress` 把选中的 segment 和地址交给 KMD，用于编程 primary plane。
+- 1024×768 DWM 主表面约 0x310000，800×600 可为 0x240000，均低于 4 MiB。
+- 1366×768 的其他分配也可能为 0x420000，进入旧规则范围，却不是 DWM 主表面。
 
-实机上与本补丁直接相关的两个 segment 是：
+30.x 两机桌面证据对应同一组合：
 
-| 项目 | Segment 1 | Segment 3 |
-| --- | --- | --- |
-| 掩码 | `0x1` | `0x4` |
-| 类型 | CPU 可见的本地显存段 | aperture/GART 路径 |
-| 实机基址 | `0xF400000000` | 旧驱动默认使用的坐标 |
-| Primary scanout | 正常 | 白屏 |
+| 字段 | 原值 |
+|---|---|
+| Flags | 0x18080 |
+| PrivateDriverDataSize | 0x2F8 |
+| Alignment | 0x10000 |
+| PreferredSegment | 3 |
+| SupportedReadSegmentSet | 4 |
+| SupportedWriteSegmentSet | 4 |
+| EvictionSegmentSet | 4 |
 
-原驱动为主表面返回的 read/write supported mask 都只有 `0x4`，因此 VidMm 只能把它放到 segment 3。GPU 能够把桌面像素渲染进对应 backing store，但 Lucienne 的 DCN primary fetch 无法从旧 KMD 提交的这个 aperture/GART 坐标正确取图，于是面板看到全白。
-
-补丁前后的数据流可以概括为：
-
-```text
-补丁前
-GDI / DWM -> primary allocation -> segment 3 aperture/GART
-                                      |
-                                      +-> GFX 写入成功
-                                      +-> DCN primary fetch 失败 -> 白屏
-
-补丁后
-GDI / DWM -> primary allocation -> segment 1 local
-                                      |
-                                      +-> GFX 写入成功
-                                      +-> DCN primary fetch 正常 -> 可见桌面
-```
-
-## 3. 补丁实际改了什么
-
-支持的基础文件是 Radeon iCafe 21.11.1 Windows 7 x64 APU 驱动：
-
-- 文件版本：`27.20.20911.1001`
-- 原始大小：`83,217,912` 字节
-- 原始 SHA-256：`78D27F147E866E3636DCF36E17CCF3D3CE665B2AEC6EEE358F877CD387EE652C`
-- PE ImageBase：`0x140000000`
-
-生成器向 PE 末尾增加一个 `0x2000` 字节的可执行节 `.w7ad`，其中包含两个包装器：
-
-1. `create_allocation_wrapper`：修改 allocation 的 segment 策略；
-2. `setvidpn_capture_wrapper`：保留最后一次 SetVidPn 请求与计数，供开发阶段核对实际提交。
-
-随后把原驱动注册回调时使用的两个函数指针改到新包装器：
-
-| 注册位置 | 原回调 | 新目标 |
-| --- | --- | --- |
-| `0x140009BAE` | CreateAllocation `0x140029FE0` | 新节 `+0x000` |
-| `0x140009CEE` | SetVidPnSourceAddress `0x14002F600` | 新节 `+0x200` |
-
-包装器始终先调用原始 `CreateAllocation`。只有原函数成功后，才检查它返回的 allocation 记录。默认策略为：
-
-```text
-4 MiB <= Size <= 32 MiB
-SupportedReadSegmentSet  包含 0x4
-SupportedWriteSegmentSet 包含 0x4
-```
-
-命中后只改三个字段：
-
-```text
-record + 0x24  PreferredSegment       = 1
-record + 0x28  SupportedReadSegments |= 0x1
-record + 0x2C  SupportedWriteSegments|= 0x1
-```
-
-伪代码如下：
-
-```c
-status = OriginalCreateAllocation(device, args);
-if (status >= 0) {
-    for (allocation in args->Allocations) {
-        if (allocation.Size >= 0x400000 &&
-            allocation.Size <= 0x2000000 &&
-            (allocation.ReadMask  & 0x4) != 0 &&
-            (allocation.WriteMask & 0x4) != 0) {
-            allocation.PreferredSegment = 1;
-            allocation.ReadMask  |= 0x1;
-            allocation.WriteMask |= 0x1;
+    status = OriginalCreateAllocation(device, args);
+    if (NT_SUCCESS(status)) {
+        for_each_bounded_allocation(a) {
+            if (a.Flags == 0x18080 && a.PrivateSize == 0x2F8 &&
+                a.Alignment == 0x10000 && a.Preferred == 3 &&
+                a.ReadMask == 4 && a.WriteMask == 4 && a.EvictionMask == 4) {
+                a.Preferred = 1;
+                a.ReadMask |= 1;
+                a.WriteMask |= 1;
+            }
         }
     }
-}
-return status;
-```
+    return status;
 
-这里没有删除 segment 3：原来的 `0x4` 仍被保留，掩码从 `0x4` 变成 `0x5`。也就是说 segment 1 被设为首选，原路径仍可作为 VidMm 的回退候选。
+原 segment 3 仍保留在 Read/Write=5 中；不改 eviction mask、返回码、模式参数或 allocation flags。
+匹配不读 CPU ID、分辨率或 private buffer 的宽高字段。实验包装器仍有每次最多64条、0.5–64 MiB 的遍历边界，不是无限尺寸支持。
 
-分配数量被限制为最多扫描 64 条，以避免损坏输入导致越界。最小/最大尺寸、local segment ID/mask 和 source mask 都是汇编期参数，不是硬编码的 CPU 型号判断。
+## 5825U 的高分辨率为何之前不能切换
 
-## 4. 为什么基本桌面修好后，Aero 最初仍会白屏
+完整 Create 环形日志推翻了早先“1366对象根本没有创建”的判断。旧 reader 只导出后续被 Set 匹配的对象，缺失记录不能证明没有 Create。
 
-第一版有效补丁只识别精确大小为 `0x870000` 的基本桌面主表面。它首次恢复了原生分辨率桌面，并记录到：
+| 1366×768 对象 | 大小 | v14 | v15 |
+|---|---|---|---|
+| CpuVisible＋Cached，Flags 0x5 | 0x420000 | 被尺寸兜底强制 | 保持原策略 |
+| CpuVisible/Swizzled，Flags 0x18081 | 0x420000 | 被尺寸兜底强制 | 保持原策略 |
+| DWM，Flags 0x18080／private 0x2F8 | 0x430000 | 未进入成功模式 | 七字段规则放入 segment 1 |
 
-```text
-原值：preferred=0, readMask=0x4, writeMask=0x4
-新值：preferred=1, readMask=0x5, writeMask=0x5
-提交：segment=1, address=0xF400000000
-```
+v15 只把 RVA 0x4D2917F 的 72 42 改为 EB 42，关闭尺寸兜底；七字段规则与遥测不变。
+Canon 的 5825U 随后从1366×768 APPLY失败变成成功，CCD确认源模式并维持约9秒。
+采集结束后，Canon另行确认1080p和1080p100Hz正常；这两项是测试者反馈，不声称已包含在该90秒日志中。
 
-切换 Aero 后，DWM 创建的是 `0x880000` 双缓冲表面，精确尺寸规则没有命中，所以画面再次变白。
+单字节对照支持“旧宽泛规则破坏了模式切换”的因果判断，但尚未分别确定移动0x5与0x18081各自触发的内部失败条件。
 
-最终 Patch AE 不再识别某一个固定尺寸，而是使用“4–32 MiB 且原 read/write mask 都包含 segment 3”的分配语义。成功运行中记录到：
+## Win7 登录／锁定为什么仍白
 
-- 基本桌面主表面：`0x870000`；
-- Aero 主表面：三块 `0x880000`；
-- 实际使用 segment：1；
-- 两个翻转地址：`0xF400000000`、`0xF400880000`；
-- 180 秒记录内 SetVidPn 提交计数达到 1024；
-- DWM 持续在两个本地表面之间翻转，画面与 Aero 均正常。
+5500U 的120秒会话采样：
 
-这组 A/B 结果同时证明了两点：segment 1 绕过方案本身有效；Aero 失败只是旧版过滤条件漏掉了 `0x880000` 表面。
+| 时刻 | 实际提交对象 | 结果 |
+|---|---|---|
+| 桌面 | 0x18080／0x2F8，segment 1 | 正常 |
+| 第12.402秒锁定 | 0x18081／0x1E4，大小0x870000，segment 3 | 用户观察到白屏 |
+| 第81.744秒回桌面 | 回到DWM对象，segment 1 | 恢复正常 |
 
-## 5. eDP 状态保留
+锁定期间34次快照保持同一segment 3对象，分辨率和目标时序一直为1080p@60，Set返回成功。
+这不是分辨率突然变化，也不能用“Aero正常”推导“登录界面正常”。
 
-发布构建还包含一个独立的小修复：在 VA `0x141F95970` 把原入口字节 `48 89 4C 24 08` 改成 `C3 90 90 90 90`，让一段旧版启动清理函数直接返回。
+给5500U增加第二类匹配的v16仅是本机对照实验，尚未收到结果，未作为通用版推广。
+Canon当前反馈登录正常；其早期v5曾因批量移动0x18081而黑屏，当前正常v15不动。
 
-实机对比表明，这段旧逻辑会提前关闭固件已经建立的内屏状态，表现为白屏之后背光熄灭。保留固件初始化的 eDP 状态，能让 KMD 完成自己的显示路径建立。这个修改解决的是内屏接管时序；segment 1 策略解决的是 primary surface 扫描地址，两者作用不同。
+## 适用边界
 
-## 6. 为什么不按 CPU 或设备 ID 判断
+- **纯 UEFI 不支持。** 5500U使用无VGA仲裁的FlashBootPro时曾有分辨率但无Aero，带仲裁出现Code43。扫描表面修复不等于补齐固件/VGA初始化。
+- 成功环境：5500U／Win7／Legacy Support＋UEFI First；5825U／Win8.1／CSM。Win8.1手动安装成功不等于本一键EXE支持Win8.1。
+- 4600G有失败反馈；5850U／L14蓝屏仍未解决。
+- 相似APU可以沿元数据规则迁移，但仍依赖KMD布局、段定义、固件初始化与输出路径；同样白屏不保证同根因。
 
-钩子不读取 CPU 型号、整机厂商、subsystem ID、PCI device ID 或面板型号。它只根据 KMD 返回的 allocation 大小和 segment 能力做决定。
+## 发布与源码
 
-因此补丁逻辑并不只绑定 Ryzen 5 5500U。不过当前二进制生成器只接受一个精确的 `amdkmdag.sys` 构建，因为回调注册位置和内部结构偏移是版本相关的。要支持另一个 KMD 版本，需要为那个版本建立并审查新的二进制 profile，不能只删除 SHA-256 检查。
-
-INF 包含 Renoir `DEV_1636`、Lucienne `DEV_164C` 和 Cezanne `DEV_1638` 三条安装路径。它们加载同一个 KMD 映像，但 Cezanne 有独立的 INF 设置段，运行时也可能选择不同的 ASIC 专用代码。因此这三个 ID 都可以作为语义 allocation 钩子的候选设备，但目前完成实机验证的仍只有 Lucienne `DEV_164C`。
-
-## 7. 可复现性与文件对应关系
-
-| 对象 | SHA-256 |
-| --- | --- |
-| 原始 `amdkmdag.sys` | `78D27F147E866E3636DCF36E17CCF3D3CE665B2AEC6EEE358F877CD387EE652C` |
-| 发布版已签名修复 SYS | `76A43F0416918EE1C57A9A34EDD5FE527FE8C746B108D2E264259A7D91FCFC36` |
-| 去除证书并规范化 PE 字段后的补丁代码 | `0352C59A99C422BE20DFCC55EEFFAAC5222A1C78956B59FB80A5451288C3E1FE` |
-| v1.0.0 一键安装包 | `1EF4E4F35DA95116A9975BAF33FCB7B34643392E2C9CBF8ACAFB4D036352062D` |
-
-发布版签名文件去除 Authenticode 证书表并规范化 PE checksum/security-directory 后，与已经实机证明成功的 Patch AE 代码逐字节相同。
-
-源码对应关系：
-
-- [`src/aero_local_segment_hooks.S`](../src/aero_local_segment_hooks.S)：CreateAllocation/SetVidPn 包装器和 segment 策略；
-- [`src/patch_driver.py`](../src/patch_driver.py)：PE 校验、增加节、eDP 修改和回调重定向；
-- [`scripts/build.ps1`](../scripts/build.ps1)：源码构建入口；
-- [`tests/check_hook_blob.py`](../tests/check_hook_blob.py)：钩子结构与关键字段检查；
-- [`scripts/build_normal_installer.ps1`](../scripts/build_normal_installer.ps1)：发布安装包构建。
-
-## 8. 已验证结论
-
-在 Lenovo 82LM / Ryzen 5 5500U / Lucienne `DEV_164C` / Windows 7 SP1 x64 / 1920×1080 eDP 内屏上：
-
-- AMD KMD 正常接管设备；
-- 主表面从 segment 3 改为 segment 1 后，基本桌面正常；
-- 扩展过滤范围后，Aero/DWM 双缓冲扫描输出正常；
-- 硬件光标、窗口移动和透明合成均可见。
-
-这证明本项目修复的是旧版 KMD 与新一代 APU 显存段/扫描输出语义之间的具体不兼容，而不是靠 INF 强行识别设备。
+v1.1.0沿用原APU底包，替换为本次提供的签名30.x SYS；不修改签名文件，不安装用户态采集器。
+src/中的原始生成器仍对应27.x；历史地址、eDP补丁和hash见[归档文档](technical-27x.zh-CN.md)。
+一键包构建入口：[scripts/build_normal_installer.ps1](../scripts/build_normal_installer.ps1)。

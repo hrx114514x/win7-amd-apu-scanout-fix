@@ -1,74 +1,48 @@
-# Win7 AMD APU Scanout Fix
+# Win7 AMD APU White-Screen Fix
 
 [简体中文](README.zh-CN.md)
 
-Enables a visible hardware-accelerated Windows 7 desktop and Aero on some **Renoir / Lucienne AMD APUs**, fixing the white screen that appears when the legacy display driver takes over.
+Restores a visible hardware-accelerated desktop and Aero on selected AMD APUs affected by legacy-driver white screens.
 
 ## Install
 
-1. Download `Win7-AMD-APU-Fix-v1.0.0.exe` from [Releases](https://github.com/hrx114514x/win7-amd-apu-scanout-fix/releases/latest).
-2. Run it and complete the normal AMD setup.
-3. Restart Windows.
+**Pure UEFI is unsupported. CSM/Legacy initialization is required; FlashBootPro does not remove this requirement.**
 
-Installation follows the normal AMD display-driver workflow.
+1. Download [Win7-AMD-APU-Fix-v1.1.0.exe](https://github.com/hrx114514x/win7-amd-apu-scanout-fix/releases/download/v1.1.0/Win7-AMD-APU-Fix-v1.1.0.exe).
+2. Run it and complete AMD setup.
+3. Restart.
 
-## Verified system
+The one-click entry is for **Windows 7 x64 only**. It retains the Radeon iCafe APU base package and installs the supplied signed amdkmdag.sys 30.0.13044.14002, not a full AMD suite upgrade. No collector or test-mode setup is installed. [v1.0.0](https://github.com/hrx114514x/win7-amd-apu-scanout-fix/releases/tag/v1.0.0) remains available.
 
-- Lenovo 82LM / Xiaoxin Air 14ALC 2021
-- Ryzen 5 5500U / Lucienne
-- `PCI\VEN_1002&DEV_164C&REV_C2`
-- Windows 7 SP1 x64, 1920×1080 internal panel
-- Basic desktop, hardware cursor, and Aero/DWM composition all working
+## Tested systems and remaining issues
 
-The kernel fix was developed in this project. The release-driver signature was provided with help from [CanonKong](https://winraid.level1techs.com/u/canon-kong/summary).
+| Machine | Environment | Current result |
+|---|---|---|
+| Lenovo Xiaoxin Air 14ALC 2021 / 82LM, Ryzen 5 5500U (DEV_164C) | Win7 SP1 x64, Legacy Support + UEFI First | Aero, 1080p desktop and low-resolution switching work; the current 30.x common policy still leaves logon/lock screens white |
+| Beelink Ryzen 7 5825U (DEV_15E7), tested by Canon | Win8.1 x64, CSM, manual installation | Aero, 720p and 1366×768 work; tester confirmed 1080p, 1080p 100Hz and a normal logon screen |
 
-## Screenshots
+These are project observations and tester reports, not proof that this EXE supports both operating systems. A separate 5500U logon experiment is pending and is not the common release. A 4600G failure was reported; the 5850U/L14 crash remains unresolved. A matching CPU or symptom does not guarantee the same cause.
 
-AMD Radeon Graphics loaded in Device Manager:
+## Updated policy
 
-![AMD Radeon Graphics loaded in Windows 7 Device Manager](docs/images/verified-device-manager-display.png)
+The old **4–32 MiB** filter missed small DWM primaries and could move unrelated mode-transition allocations.
 
-Device Manager overview on the verified laptop:
+After the original CreateAllocation succeeds, the current rule matches:
 
-![Windows 7 Device Manager overview on Ryzen 5 5500U](docs/images/verified-device-manager-platform.png)
+    Flags=0x18080  PrivateSize=0x2F8  Alignment=0x10000
+    Preferred=3   Read=4   Write=4   Eviction=4
 
-Windows 7 SP1 system page showing the Ryzen 5 5500U:
+Only this class receives Preferred=1, Read|=1, Write|=1. The broad size fallback is disabled. Observed desktop submissions move from segment 3 to segment 1 without CPU-model or resolution-specific rules.
 
-![Windows 7 SP1 running on AMD Ryzen 5 5500U](docs/images/verified-windows-7-system.png)
+This restored higher-resolution switching on the 5825U. Win7 logon/lock uses another 0x18081 / 0x1E4 class and is not automatically covered.
 
-## Hardware scope
+[Technical details and A/B evidence](docs/technical.md) · [Original 27.x Patch AE notes](docs/technical-27x.md)
 
-The patch does **not** check the CPU model, system vendor, subsystem ID, or device ID. The bundled INF includes:
+## Source and installation scope
 
-- `DEV_1636`: Renoir;
-- `DEV_164C`: Lucienne, including Ryzen 5000 models such as the verified Ryzen 5 5500U;
-- `DEV_1638`: Cezanne, used by a number of Ryzen 5000U/H and Ryzen 5000G APUs.
+The original generator in src/ targets 27.20.20911.1001; the 30.x policy is documented above. Callback addresses and structure layouts are build-specific.
 
-All three installation paths use the same `27.20.20911.1001` KMD image, so these devices are candidates for the same runtime allocation fix. This is not a claim that every listed device has been verified: completed hardware verification currently covers only the 5500U system above. INF matching proves that the package can bind to a device, not that its panel/output path will work.
+The base INF binding scope is unchanged, including DEV_1636 / DEV_164C / DEV_1638. Other IDs require a matching INF. INF matching does not establish display, lock-screen or firmware-path support.
 
-## What the patch changes
-
-The legacy Windows 7 KMD places primary desktop surfaces in an aperture/GART segment that Lucienne cannot scan out correctly. The driver starts and the cursor may work, but the primary image is white. This patch selects large primary allocations by runtime semantics, prefers a CPU-visible local VRAM segment, and keeps the original path as fallback.
-
-On the verified system, Aero alternates two `0x880000` primary surfaces between local-segment addresses `0xF400000000` and `0xF400880000`. See [technical notes](docs/technical.md) for the complete failure analysis, binary changes, field offsets, and runtime evidence. A [Chinese version](docs/technical.zh-CN.md) is also available.
-
-## Build from source
-
-The repository keeps the complete patcher and hook source. The source builder accepts the original Radeon iCafe 21.11.1 Windows 7 x64 APU `amdkmdag.sys`:
-
-- version `27.20.20911.1001`;
-- size `83,217,912` bytes;
-- SHA-256 `78D27F147E866E3636DCF36E17CCF3D3CE665B2AEC6EEE358F877CD387EE652C`.
-
-```powershell
-python -m pip install -r requirements.txt
-.\scripts\build.ps1 `
-  -SourceDriver C:\path\to\original\amdkmdag.sys `
-  -OutputDriver C:\path\to\amdkmdag-patched.sys
-```
-
-Source-built output is unsigned. End users should use the signed installer from Releases.
-
-## License
-
-Original project source is MIT-licensed. AMD driver components and other third-party material remain the property of their respective owners.
+The fix and investigation were developed in this project, with signing help from [CanonKong](https://winraid.level1techs.com/u/canon-kong/summary).
+Project code is MIT-licensed; third-party components retain their respective ownership.
